@@ -235,6 +235,7 @@ MainComponent::~MainComponent()
     // Close the MIDI inputs first: their callbacks emit bridge events and must
     // not fire into a WebView or rack that is being torn down.
     midi.reset();
+    pedalLink.reset();   // before the engine it reads
 
     // Detach and stop audio *before* tearing anything else down: stop the
     // device callbacks, unhook the player from the graph, and close the device
@@ -278,6 +279,16 @@ void MainComponent::parentHierarchyChanged()
             return;
 
         safe->webView->goToURL (plectrify::uiNavigationTarget());
+        // The pi-Stomp, if there is one on the cable (PedalLink.h).
+        safe->pedalLink = std::make_unique<plectrify::PedalLink> (
+            *safe->engine,
+            plectrify::PedalLink::Settings::fromVar (
+                juce::JSON::parse (plectrify::appDataDir().getChildFile ("pedal.json"))));
+        safe->pedalLink->onToggleFullscreen = [safe]
+        {
+            if (safe != nullptr)
+                safe->handleSetFullscreen (! safe->isFullscreen());
+        };
         safe->engine->startTicking(); // safe now that goToURL has been called at least once
     });
 }

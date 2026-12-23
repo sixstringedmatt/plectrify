@@ -146,7 +146,7 @@
       aria-hidden="true"
     ></span>
     <input
-      class="absolute inset-x-0 inset-y-[-0.5rem] z-2 m-0 w-full cursor-ew-resize opacity-0"
+      class="absolute inset-x-0 inset-y-[-0.5rem] z-2 m-0 w-full cursor-ew-resize touch-none opacity-0"
       type="range"
       aria-label="Module output trim"
       aria-valuetext={trimText}

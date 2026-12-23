@@ -128,7 +128,7 @@ public:
             // frame is what tiling, snapping, workspaces and Wayland's
             // server-side decorations all hang off, and a borderless X11
             // window opts out of every one of them.
-           #if JUCE_MAC || JUCE_LINUX
+           #if (JUCE_MAC || JUCE_LINUX) && ! defined (PLECTRIFY_OWN_CHROME)
             setUsingNativeTitleBar (true);
            #else
             setUsingNativeTitleBar (false);
@@ -142,7 +142,7 @@ public:
             setLookAndFeel (&windowLookAndFeel);
 
             // Both no-op under a native title bar.
-            setTitleBarHeight (34);
+            setTitleBarHeight (titleBarPixels);
             setTitleBarTextCentred (false);
 
             const auto appIcon = juce::ImageCache::getFromMemory (
@@ -153,6 +153,8 @@ public:
 
             auto* content = new MainComponent();
             content->reportResetLeftovers (resetLeftBehind);
+            content->isWindowFullscreen = [this] { return fullscreen; };
+            content->onSetFullscreen = [this] (bool on) { setFullscreen (on); };
             content->onWindowThemeChanged = [this] (const WindowLookAndFeel::Theme& theme) { setChromeTheme (theme); };
             setContentOwned (content, true);
 
@@ -181,6 +183,53 @@ public:
         {
             juce::DocumentWindow::resized();
             trackRestoredBounds();
+        }
+
+        // The whole display, no title bar and no border. Not JUCE's kiosk mode
+        // where the chrome is our own (Windows): JUCE leaves kiosk mode the
+        // moment another window is activated, and a plugin's editor is one.
+        juce::BorderSize<int> getBorderThickness() const override
+        {
+            return fullscreen ? juce::BorderSize<int>() : juce::DocumentWindow::getBorderThickness();
+        }
+
+        void setFullscreen (bool on)
+        {
+            if (on == fullscreen)
+                return;
+
+            if (isUsingNativeTitleBar())
+            {
+                fullscreen = on;
+                juce::Desktop::getInstance().setKioskModeComponent (on ? this : nullptr, false);
+                return;
+            }
+
+            if (on)
+            {
+                wasMaximised = plectrify::WindowPlacement::isMaximised (*this);
+                if (wasMaximised)
+                    setFullScreen (false);   // JUCE's name for maximised
+
+                const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds());
+                if (display == nullptr)
+                    return;
+                fullscreen = true;
+                showTitleBar (false);
+                setBounds (display->totalArea);
+                toFront (true);
+            }
+            else
+            {
+                // Kept aside: bringing the title bar back lays the window out,
+                // which would record the full-screen size as the one to return to.
+                const auto target = restoredBounds;
+                fullscreen = false;
+                showTitleBar (true);
+                setBounds (target);
+                if (wasMaximised)
+                    setFullScreen (true);
+            }
         }
 
         void closeButtonPressed() override
@@ -222,7 +271,8 @@ public:
         {
             namespace wp = plectrify::WindowPlacement;
 
-            const auto saved = wp::fromVar (juce::JSON::parse (placementFile()));
+            const auto stored = juce::JSON::parse (placementFile());
+            const auto saved = wp::fromVar (stored);
 
             const auto* primary = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
             const auto fallback = juce::Rectangle<int> (getWidth(), getHeight())
@@ -241,6 +291,20 @@ public:
 
             // From here on, moves and resizes are the user's.
             placementReady = true;
+
+            if ((bool) stored["fullscreen"])
+            {
+                // Once the window is really up: the display it is on, and on
+                // Linux the window manager's idea of it, are not settled yet.
+                juce::Timer::callAfterDelay (300, [safe = juce::Component::SafePointer<MainWindow> (this),
+                                                   maximised = saved.maximised]
+                {
+                    if (safe == nullptr)
+                        return;
+                    safe->setFullscreen (true);
+                    safe->wasMaximised = maximised;
+                });
+            }
         }
 
         /** Remembers the un-maximised rectangle. While maximised the window's
@@ -248,7 +312,7 @@ public:
             so that state rides the saved flag instead. */
         void trackRestoredBounds()
         {
-            if (! placementReady || isMinimised() || plectrify::WindowPlacement::isMaximised (*this))
+            if (! placementReady || fullscreen || isMinimised() || plectrify::WindowPlacement::isMaximised (*this))
                 return;
 
             if (getWidth() >= plectrify::WindowPlacement::Bounds::minimumSize
@@ -266,11 +330,21 @@ public:
             bounds.y = restoredBounds.getY();
             bounds.width = restoredBounds.getWidth();
             bounds.height = restoredBounds.getHeight();
-            bounds.maximised = plectrify::WindowPlacement::isMaximised (*this);
+            bounds.maximised = fullscreen ? wasMaximised : plectrify::WindowPlacement::isMaximised (*this);
 
             const auto file = placementFile();
             file.getParentDirectory().createDirectory();
-            file.replaceWithText (juce::JSON::toString (plectrify::WindowPlacement::toVar (bounds)));
+            auto placement = plectrify::WindowPlacement::toVar (bounds);
+            placement.getDynamicObject()->setProperty ("fullscreen", fullscreen);
+            file.replaceWithText (juce::JSON::toString (placement));
+        }
+
+        void showTitleBar (bool shouldShow)
+        {
+            for (auto* button : { getMinimiseButton(), getMaximiseButton(), getCloseButton() })
+                if (button != nullptr)
+                    button->setVisible (shouldShow);
+            setTitleBarHeight (shouldShow ? titleBarPixels : 0);
         }
 
         // Repaints the JUCE-drawn chrome in the UI's theme. The window
@@ -293,6 +367,9 @@ public:
         // placed it yet (layout passes before that are nobody's choice).
         juce::Rectangle<int> restoredBounds;
         bool placementReady = false;
+        bool fullscreen = false;
+        bool wasMaximised = false;   // before going fullscreen
+        static constexpr int titleBarPixels = 34;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
     };

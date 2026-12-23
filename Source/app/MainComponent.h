@@ -6,6 +6,7 @@
 #include "HostServices.h"
 #include "InputProbe.h"
 #include "MidiInputManager.h"
+#include "PedalLink.h"
 #include "PlectrifyEngine.h"
 #include "UpdateInstaller.h"
 #include "WindowLookAndFeel.h"
@@ -44,7 +45,28 @@ public:
         settings write and once its settings file has loaded. */
     std::function<void (const WindowLookAndFeel::Theme&)> onWindowThemeChanged;
 
+    /** Fullscreen belongs to the window; the page and the pedal ask for it
+        through these. Set by the window once it owns this component. */
+    std::function<bool()> isWindowFullscreen;
+    std::function<void (bool)> onSetFullscreen;
+
     // --- HostServices -----------------------------------------------------
+    bool isFullscreen() const override { return isWindowFullscreen != nullptr && isWindowFullscreen(); }
+    void handleSetFullscreen (bool on) override
+    {
+        // Deferred: this arrives inside a web-view callback, and resizing the
+        // view from there re-enters it.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), on]
+        {
+            if (safe != nullptr && safe->onSetFullscreen != nullptr)
+                safe->onSetFullscreen (on);
+        });
+    }
+    void handlePedalState (const juce::var& state) override
+    {
+        if (pedalLink != nullptr)
+            pedalLink->setPageState (state);
+    }
     plectrify::HostCapabilities capabilities() const override
     {
         plectrify::HostCapabilities caps; // the standalone has it all
@@ -203,6 +225,7 @@ private:
     // options) and destroyed before it (the TONE3000 slice it owns holds a
     // second WebView2 environment on Windows).
     std::unique_ptr<PlectrifyEngine> engine;
+    std::unique_ptr<plectrify::PedalLink> pedalLink;
 
     // After the engine, whose emit() its state callback reaches, so it is
     // destroyed first — and its destructor joins the download thread.

@@ -410,6 +410,7 @@ target_sources(Plectrify PRIVATE
     ${PLECTRIFY_ENGINE_SOURCES}
     Source/app/Main.cpp
     Source/app/MainComponent.cpp
+    Source/app/PedalLink.cpp
     Source/app/WindowLookAndFeel.cpp
     Source/backup/AppReset.cpp
     Source/backup/BackupArchive.cpp
@@ -956,6 +957,20 @@ if (BUILD_TESTING)
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
     add_test(NAME Plectrify.NoiseGate COMMAND PlectrifyNoiseGateTests)
+
+    # The pi-Stomp link's wire format: round trips, bundles, and packets cut
+    # short or malformed, since it parses whatever arrives on a UDP port.
+    juce_add_console_app(PlectrifyPedalOscTests PRODUCT_NAME "Plectrify Pedal OSC Tests")
+    juce_generate_juce_header(PlectrifyPedalOscTests)
+    target_sources(PlectrifyPedalOscTests PRIVATE Tests/app/PedalOscTests.cpp)
+    target_include_directories(PlectrifyPedalOscTests PRIVATE Source/app)
+    target_compile_definitions(PlectrifyPedalOscTests PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(PlectrifyPedalOscTests PRIVATE
+        juce::juce_core
+        PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    add_test(NAME Plectrify.PedalOsc COMMAND PlectrifyPedalOscTests)
 
     # The looper's state machine and audio path: toggle cycle, record/playback
     # fidelity, overdub summing and the amortized undo snapshot — all against

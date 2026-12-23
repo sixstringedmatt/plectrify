@@ -80,6 +80,16 @@ public:
         footswitch press is user intent even while the rig is parked. */
     void noteStandbyActivity();
 
+    // --- The pi-Stomp pedal (PedalLink) ------------------------------------
+    /** True while the rack is half built or parked: a rig load is under way,
+        or deep standby holds it. Nothing true can be said about it then. */
+    bool rackIsUnsettled() const noexcept { return rigLoadInFlight || isParked(); }
+    /** The page's setBypass and setParam, arriving from the pedal instead.
+        False when the rack could not take the edit (parked, or no such module). */
+    bool setBypassFromPedal (const juce::String& moduleId, bool bypassed);
+    bool setParamFromPedal (const juce::String& moduleId, int paramIndex, float value);
+    void setOutputGainFromPedal (float db);
+
     /** True while a Packages-panel install or uninstall runs. The standalone
         refuses to start an in-app update over one: the update ends by quitting
         the process, which would cut the run short mid-download. */

@@ -9,6 +9,8 @@ import type {
   MidiEvent,
   MidiTrigger,
   ModuleLevels,
+  PedalCommand,
+  PedalState,
   Patch,
   LaneMix,
   PluginInfo,
@@ -752,6 +754,13 @@ export interface EngineBridge {
       *means* (rig/scene switch, tuner toggle, MIDI learn) is decided by the
       subscriber against AppSettings.midiBindings (see midi.ts). */
   subscribeMidiEvents(listener: (events: MidiEvent[]) => void): () => void;
+  /** Take the window in or out of fullscreen. The truth comes back as
+      `StatusState.fullscreen`, since the pedal can change it too. */
+  setFullscreen(on: boolean): void;
+  /** Hand the pi-Stomp pedal the names it shows. Sent whole on every change. */
+  sendPedalState(state: PedalState): void;
+  /** Rigs and scenes picked on the pedal. A stream: nothing is replayed. */
+  subscribePedalCommands(listener: (command: PedalCommand) => void): () => void;
   /** Subscribe to the names of the auto-opened MIDI inputs (every device on
       the machine, hot-plug included). Replays the last known list. */
   subscribeMidiDevices(listener: (devices: string[]) => void): () => void;

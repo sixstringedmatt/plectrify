@@ -1,0 +1,39 @@
+# The personal pedalboard build: just the Windows installer, for the `pedalboard`
+# branch, attached to the run. Same steps as preview.yml's Windows leg.
+name: Pedalboard Windows build
+
+on:
+  push:
+    branches: [pedalboard]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    concurrency:
+      group: pedalboard-${{ github.ref }}
+      cancel-in-progress: true
+    timeout-minutes: 120
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - name: Build installer
+        shell: bash
+        run: pnpm exec tsx scripts/release.windows.ts --version "$(tr -d '[:space:]' < VERSION)" --skip-tests
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Plectrify-Pedalboard-Windows
+          path: |
+            artifacts/*/Plectrify-win-x64-setup.exe
+            artifacts/*/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 90

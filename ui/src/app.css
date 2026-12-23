@@ -363,6 +363,11 @@
 }
 
 @layer base {
+  /* A finger dragging a slider is setting it, never scrolling the page. */
+  input[type='range'] {
+    touch-action: none;
+  }
+
   :root {
     color-scheme: dark;
   }

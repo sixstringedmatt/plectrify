@@ -127,7 +127,9 @@
   <button
     type="button"
     class={[
-      'knob-container relative grid size-(--ctl-face) cursor-ns-resize place-items-center transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:scale-[1.08] focus:outline-none focus-visible:scale-[1.08] focus-visible:outline-none',
+      // touch-none: without it a finger's drag is taken for a scroll after a
+      // few pixels and the gesture is cancelled under the hand.
+      'knob-container relative grid size-(--ctl-face) cursor-ns-resize touch-none place-items-center transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:scale-[1.08] focus:outline-none focus-visible:scale-[1.08] focus-visible:outline-none',
       { dragging, fine },
     ]}
     onkeyup={syncModifier}

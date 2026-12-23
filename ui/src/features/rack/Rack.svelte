@@ -58,6 +58,7 @@
     SceneState,
     Song,
     SplitGroup,
+    PedalState,
     StatusState,
   } from '../../lib/engine/types';
   import { MAX_TEMPLATE_KNOBS, MIN_DRAWER_HEIGHT } from '../../lib/engine/appSettings';
@@ -156,6 +157,8 @@
     onSetAppSettings: (settings: Partial<AppSettings>) => void;
     /** Development-only action that snapshots the visible DOM as HTML. */
     onExportView?: () => void | Promise<void>;
+    /** Whether this host has a window of its own to put in fullscreen. */
+    canFullscreen?: boolean;
     /** True while a MIDI learn outside this component is armed (the tuner's,
         the looper's, or the sidebar MIDI settings view's). Live MIDI dispatch
         pauses so the press being captured can't also fire whatever it was
@@ -192,6 +195,7 @@
 
   let {
     engine,
+    canFullscreen = false,
     rack,
     routing,
     patches,
@@ -511,6 +515,42 @@
         const action = matchMidi(appSettings.midiBindings, event);
         if (action !== null) dispatchMidiAction(action);
       }
+    }),
+  );
+
+  // The pi-Stomp pedal shows these names, and its own menus pick from them. A
+  // string, so a knob's value moving, which rebuilds `rack`, sends nothing.
+  const pedalState = $derived(
+    JSON.stringify({
+      rigs: rigs.map((r) => r.name),
+      rig: rigs.findIndex((r) => r.id === activeRigId),
+      scenes: sceneState.scenes.map((s) => s.name),
+      scene: sceneState.scenes.findIndex((s) => s.id === sceneState.activeSceneId),
+      modules: rack.map((m) => ({
+        id: m.id,
+        title: m.displayName ?? m.name,
+        knobs: m.params
+          .filter((p) => !p.isMeter)
+          .toSorted((a, b) => (a.pos ?? 0) - (b.pos ?? 0))
+          .map((p) => ({ index: p.paramIndex, label: p.label })),
+      })),
+    } satisfies PedalState),
+  );
+  // Effect: pushes to the engine, outside this tree.
+  $effect(() => engine.sendPedalState(JSON.parse(pedalState) as PedalState));
+
+  // Picked by name from a menu, so it works in Edit too — where, as with a
+  // click, unsaved changes raise the question on this screen first.
+  onMount(() =>
+    engine.subscribePedalCommands(({ kind, index }) => {
+      if (!shortcutsEnabled) return;
+      if (kind === 'rig') {
+        const rig = rigs[index];
+        if (rig && rig.id !== activeRigId) loadRig(rig.id);
+        return;
+      }
+      const scene = sceneState.scenes[index];
+      if (scene) requestSceneSwitch(scene.id);
     }),
   );
 
@@ -1709,6 +1749,8 @@
       onDeleteScene={(id) => engine.deleteScene(id)}
       onMoveScene={(id, toIndex) => engine.moveScene(id, toIndex)}
       {pendingSceneId}
+      fullscreen={status.fullscreen}
+      onSetFullscreen={canFullscreen ? (on) => engine.setFullscreen(on) : undefined}
       {onExportView}
     />
 

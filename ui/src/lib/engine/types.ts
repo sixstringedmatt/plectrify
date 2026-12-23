@@ -157,6 +157,23 @@ export interface ModuleLevel {
   clipped: boolean;
 }
 
+/** What the page tells the pi-Stomp pedal about: the names only it knows. The
+    rest — values, on/off, levels — the engine reads for itself. */
+export interface PedalState {
+  rigs: string[];
+  /** Index of the loaded rig, or -1. */
+  rig: number;
+  scenes: string[];
+  scene: number;
+  modules: Array<{ id: string; title: string; knobs: Array<{ index: number; label: string }> }>;
+}
+
+/** A rig or scene picked on the pedal, by its place in `PedalState`'s lists. */
+export interface PedalCommand {
+  kind: 'rig' | 'scene';
+  index: number;
+}
+
 /** Every module's live level, keyed by module id. */
 export type ModuleLevels = Readonly<Record<string, ModuleLevel>>;
 
@@ -802,6 +819,8 @@ export type TunerReading =
 /** Live host controls and readouts shown in the persistent status bar. Peaks
     are linear amplitudes; gains are decibels relative to unity. */
 export interface StatusState {
+  /** The window covers the whole display, with no title bar. */
+  fullscreen: boolean;
   inputGainDb: number;
   outputGainDb: number;
   inputPeak: number;
@@ -952,6 +971,7 @@ export interface StandbyWakeFailure {
 /** Neutral status before the engine reports: unity gains, silent meters,
     tuner enabled. Shared by both engines and the UI's initial state. */
 export const DEFAULT_STATUS_STATE: StatusState = {
+  fullscreen: false,
   inputGainDb: 0,
   outputGainDb: 0,
   inputPeak: 0,

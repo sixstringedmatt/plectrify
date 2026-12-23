@@ -22,6 +22,9 @@ export function updatePhase(): UpdateCheckPhase {
   return phase;
 }
 
+/** This copy carries the pi-Stomp link and fullscreen; see README. */
+const PERSONAL_BUILD = true;
+
 /** The newest published version, empty until a check has succeeded. */
 export function latestVersion(): string {
   return latest;
@@ -39,6 +42,9 @@ export async function checkForUpdate(force = false): Promise<void> {
   // not a terminal phase, a failing check would retry forever instead of once.
   const current = untrack(() => phase);
   if (current === 'checking' || (current === 'checked' && !force)) return;
+  // A personal build: an official release is not an update to it, so it only
+  // ever looks when asked.
+  if (PERSONAL_BUILD && !force) return;
   phase = 'checking';
   const tag = await fetchLatestReleaseTag();
   latest = tag ?? '';

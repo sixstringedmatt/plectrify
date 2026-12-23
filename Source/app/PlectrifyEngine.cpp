@@ -373,6 +373,10 @@ juce::WebBrowserComponent::Options PlectrifyEngine::registerEventListeners (juce
         .withEventListener ("setStandby",       [this] (juce::var v) { if (host.capabilities().autoStandby) handleSetStandby (v); })
         .withEventListener ("standbyCommand",   [this] (juce::var v) { if (host.capabilities().autoStandby) handleStandbyCommand (v); })
         .withEventListener ("startWindowResize",onActivity ([this] (juce::var v) { host.handleStartWindowResize (v); }))
+        .withEventListener ("setFullscreen",    onActivity ([this] (juce::var v) { host.handleSetFullscreen ((bool) v["on"]); }))
+        // The pi-Stomp's half of the page's state (PedalLink). Sent on every
+        // change, so not an activity event.
+        .withEventListener ("pedalState",       [this] (juce::var v) { host.handlePedalState (v); })
         .withEventListener ("setWindowTheme",   [this] (juce::var v) { host.handleSetWindowTheme (v); })
         .withEventListener ("setEditorSize",    [this] (juce::var v) { host.handleSetEditorSize (v); })
         .withEventListener ("scanPlugins",      onActivity ([this] (juce::var)   { scanForPlugins(); }))
@@ -655,6 +659,10 @@ juce::var PlectrifyEngine::buildStatusState()
     status->setProperty ("metronomeLevelDb", rack.getMetronomeLevelDb());
     status->setProperty ("metronomeBeat", metronomeStatus.beat);
     status->setProperty ("metronomeBeatPhase", metronomeStatus.beatPhase);
+
+    // Re-stated every tick like the rest: the window can also be taken out of
+    // fullscreen from the pedal.
+    status->setProperty ("fullscreen", host.isFullscreen());
 
     status->setProperty ("cpuLoad", host.cpuLoad());
 
@@ -2611,6 +2619,38 @@ bool PlectrifyEngine::wakeForRackEdit()
     return ! isParked();
 }
 
+bool PlectrifyEngine::setBypassFromPedal (const juce::String& moduleId, bool bypassed)
+{
+    if (! wakeForRackEdit() || rigLoadInFlight)
+        return false;
+    const auto node = findNode (moduleId);
+    if (! node)
+        return false;
+    rack.setBypassed (*node, bypassed);
+    emitRackChanged();
+    return true;
+}
+
+bool PlectrifyEngine::setParamFromPedal (const juce::String& moduleId, int paramIndex, float value)
+{
+    if (! wakeForRackEdit() || rigLoadInFlight)
+        return false;
+    const auto node = findNode (moduleId);
+    auto* inst = node ? rack.getPluginInstance (*node) : nullptr;
+    if (inst == nullptr || ! juce::isPositiveAndBelow (paramIndex, inst->getParameters().size()))
+        return false;
+    inst->getParameters()[paramIndex]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, value));
+    return true;
+}
+
+void PlectrifyEngine::setOutputGainFromPedal (float db)
+{
+    noteStandbyActivity();
+    rack.setOutputGainDb (db);
+    host.engineSettingsChanged();
+    emitStatusChanged();
+}
+
 void PlectrifyEngine::abandonStandby()
 {
     parkedRack = juce::var();
@@ -3610,6 +3650,10 @@ void PlectrifyEngine::openEditorFor (juce::AudioProcessorGraph::NodeID nodeID, b
         // The first time a plugin's own editor is on screen, it becomes the
         // drawer's picture of that plugin. Never during a scan: a scan has no
         // crash guard around editors and nothing on screen to read back.
+        // A fullscreen rig leaves no taskbar to fetch a covered editor back from.
+        if (host.isFullscreen())
+            window->setAlwaysOnTop (true);
+
         const bool capture = captureIfUnpictured && window->hostsPluginsOwnEditor();
         editorWindows[nodeID.uid] = std::move (window);
 

@@ -19,6 +19,8 @@ import type {
   MidiEvent,
   MidiTrigger,
   ModuleLevels,
+  PedalCommand,
+  PedalState,
   Patch,
   LaneMix,
   MappedParam,
@@ -552,6 +554,7 @@ export class JuceEngine implements EngineBridge {
   private audioDevices: AudioDevicesState = { ...EMPTY_AUDIO_DEVICES };
   private audioDeviceListeners = new Set<(state: AudioDevicesState) => void>();
   private inputLevelListeners = new Set<(peaks: number[]) => void>();
+  private pedalCommandListeners = new Set<(command: PedalCommand) => void>();
   private moduleLevelListeners = new Set<(levels: ModuleLevels) => void>();
   private trimPending = new Map<string, number>();
   private trimEcho: PendingTrims = new Map();
@@ -878,6 +881,11 @@ export class JuceEngine implements EngineBridge {
       );
       if (events.length === 0) return;
       for (const listener of this.midiEventListeners) listener(events);
+    });
+    b?.addEventListener('pedalCommand', (data) => {
+      const { kind, index } = (data ?? {}) as Partial<PedalCommand>;
+      if ((kind !== 'rig' && kind !== 'scene') || typeof index !== 'number') return;
+      for (const listener of this.pedalCommandListeners) listener({ kind, index });
     });
     b?.addEventListener('midiDevicesChanged', (data) => {
       const devices = (data as { devices?: unknown })?.devices;
@@ -3108,6 +3116,19 @@ export class JuceEngine implements EngineBridge {
   subscribeMidiEvents(listener: (events: MidiEvent[]) => void): () => void {
     this.midiEventListeners.add(listener);
     return () => this.midiEventListeners.delete(listener);
+  }
+
+  setFullscreen(on: boolean): void {
+    backend()?.emitEvent('setFullscreen', { on });
+  }
+
+  sendPedalState(state: PedalState): void {
+    backend()?.emitEvent('pedalState', state);
+  }
+
+  subscribePedalCommands(listener: (command: PedalCommand) => void): () => void {
+    this.pedalCommandListeners.add(listener);
+    return () => this.pedalCommandListeners.delete(listener);
   }
 
   subscribeMidiDevices(listener: (devices: string[]) => void): () => void {

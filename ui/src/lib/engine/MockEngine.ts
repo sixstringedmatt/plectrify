@@ -3923,6 +3923,19 @@ export class MockEngine implements EngineBridge {
     return () => this.midiEventListeners.delete(listener);
   }
 
+  setFullscreen(on: boolean): void {
+    this.status = { ...this.status, fullscreen: on };
+    this.emitStatus();
+  }
+
+  sendPedalState(): void {
+    // No pedal in a browser.
+  }
+
+  subscribePedalCommands(): () => void {
+    return () => {};
+  }
+
   subscribeMidiDevices(listener: (devices: string[]) => void): () => void {
     listener(['Virtual mock input']);
     return () => {};

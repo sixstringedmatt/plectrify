@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { DownloadSimpleIcon, FloppyDiskIcon, XIcon } from 'phosphor-svelte';
+  import {
+    CornersInIcon,
+    CornersOutIcon,
+    DownloadSimpleIcon,
+    FloppyDiskIcon,
+    XIcon,
+  } from 'phosphor-svelte';
   import type { Rig, Scene } from '../../lib/engine/types';
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
   import ToolbarButton from '../../lib/components/ToolbarButton.svelte';
@@ -39,6 +45,9 @@
     pendingSceneId?: string | null;
     /** Development-only export of the currently rendered view. */
     onExportView?: () => void | Promise<void>;
+    fullscreen?: boolean;
+    /** Absent where the host owns the window. */
+    onSetFullscreen?: (on: boolean) => void;
   }
 
   let {
@@ -67,6 +76,8 @@
     onMoveScene,
     pendingSceneId = null,
     onExportView,
+    fullscreen = false,
+    onSetFullscreen,
   }: Props = $props();
 
   // The rig and scene groups meet at the exact centre of the bar: two equal
@@ -81,8 +92,8 @@
   let modeToggleWidth = $state(0);
   // One flex gap beside the mode toggle plus the half-gap at the seam.
   const LEFT_FIXED_EXTRA = 12; // px
-  // Save + discard buttons (2.25rem each) plus the gaps around them.
-  const RIGHT_FIXED_WIDTH = 2 * 36 + 3 * 8; // px
+  // Save, discard and fullscreen buttons (2.25rem each) plus the gaps around them.
+  const RIGHT_FIXED_WIDTH = 3 * 36 + 4 * 8; // px
   const rigMaxWidth = $derived(
     leftHalfWidth === 0 ? 0 : Math.max(0, leftHalfWidth - modeToggleWidth - LEFT_FIXED_EXTRA),
   );
@@ -209,6 +220,18 @@
             data-export-view
           >
             <DownloadSimpleIcon size={17} />
+          </ToolbarButton>
+        {/if}
+        {#if onSetFullscreen}
+          {@const label = fullscreen ? 'Leave fullscreen' : 'Fullscreen'}
+          <ToolbarButton
+            iconOnly
+            class={onExportView ? undefined : 'ml-auto'}
+            {label}
+            tip="{label} (F11)"
+            onclick={() => onSetFullscreen(!fullscreen)}
+          >
+            {#if fullscreen}<CornersInIcon size={17} />{:else}<CornersOutIcon size={17} />{/if}
           </ToolbarButton>
         {/if}
       </div>

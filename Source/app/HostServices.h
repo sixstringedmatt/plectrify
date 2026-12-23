@@ -62,7 +62,7 @@ struct HostCapabilities
     // process is the DAW and the session in it.
     bool thumbnailBatch = true; ///< Settings → Plugin pictures
 
-   #if JUCE_WINDOWS || JUCE_MAC
+   #if 0 // This is a personal build: an official release would replace it.
     bool selfUpdate = true;     ///< the update notice's Install button
    #else
     bool selfUpdate = false;
@@ -185,6 +185,12 @@ public:
     virtual void handleCancelUpdateInstall() {}
     virtual void handleRequestUpdateInstallState() {}
     virtual void handleSetWindowTheme (const juce::var&) {}
+    /** The window covering the whole display, with no title bar. Only the
+        standalone has a window of its own to do it with. */
+    virtual bool isFullscreen() const { return false; }
+    virtual void handleSetFullscreen (bool) {}
+    /** What the page tells the pi-Stomp about: see PedalLink::setPageState. */
+    virtual void handlePedalState (const juce::var&) {}
     // The inverse gate of the two above: served by the plugin, no-op in the
     // standalone (whose window the OS resizes). AUv2 gives a host no way to
     // learn the view is resizable, so no AU host offers frame dragging — the

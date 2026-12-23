@@ -174,6 +174,7 @@
       machine is new — so acting before this would greet every existing user
       with a welcome screen for half a second. */
   let settingsLoaded = $state(false);
+  let startModeSettled = false;
   /** The wizard reopened deliberately from Settings, as opposed to owed. */
   let setupReopened = $state(false);
   // Gated on the capability: in a DAW the host owns the audio device, so the
@@ -298,6 +299,12 @@
       engine.subscribeStatus((state) => {
         status = state;
         autoLevel.statusTick();
+        // Started fullscreen: this is the pedalboard being switched on, so it
+        // comes up ready to play whatever it was doing when it was switched off.
+        if (settingsLoaded && !startModeSettled) {
+          startModeSettled = true;
+          if (state.fullscreen) engine.setAppSettings({ editMode: false, activeTool: null });
+        }
       }),
       autoLevel.connect(),
       engine.subscribeAppSettings((settings) => (appSettings = settings)),
@@ -404,6 +411,11 @@
   }
 
   function handleGlobalKeyDown(e: KeyboardEvent) {
+    if (e.key === 'F11' && caps.windowChrome) {
+      e.preventDefault();
+      if (!e.repeat) engine.setFullscreen(!status.fullscreen);
+      return;
+    }
     // Keep Chromium/WebView2 page zoom separate from the rack's own zoom.
     // Account for both main-keyboard and numpad representations.
     const modifier = e.ctrlKey || e.metaKey;
@@ -481,6 +493,7 @@
     <Rack
       bind:this={rackComponent}
       {toolsSidebar}
+      canFullscreen={caps.windowChrome}
       onLooperMidiAction={() => (stagedTool = 'looper')}
       onToolMaximizeMidiAction={(tool) => (stagedTool = stagedTool === tool ? null : tool)}
       onMetronomeMidiAction={(action) => {
@@ -608,7 +621,9 @@
 />
 
 <!-- Also capability-gated: the DAW owns the plugin window's frame. -->
-{#if nativeHost && caps.windowChrome}
+{#if nativeHost && caps.windowChrome && status.fullscreen}
+  <!-- Fullscreen has no edges to drag. -->
+{:else if nativeHost && caps.windowChrome}
   <WindowResizeHandles {engine} />
 {:else if nativeHost}
   <!-- The mirror case: the DAW owns the frame, so there is no OS sizing loop
