@@ -369,6 +369,7 @@ set(PLECTRIFY_ENGINE_SOURCES
     Source/app/LooperSessionStore.cpp
     Source/app/MidiInputManager.cpp
     Source/app/PlectrifyEngine.cpp
+    Source/app/PluginPresets.cpp
     Source/app/WindowPlacement.cpp
     Source/app/WindowPlacementNative.cpp
     Source/app/WindowsWindowState.cpp
@@ -971,6 +972,22 @@ if (BUILD_TESTING)
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
     add_test(NAME Plectrify.PedalOsc COMMAND PlectrifyPedalOscTests)
+
+    # Preset files: whose they are, what is in them, and damaged ones, since
+    # they come from anywhere.
+    juce_add_console_app(PlectrifyPluginPresetTests PRODUCT_NAME "Plectrify Plugin Preset Tests")
+    juce_generate_juce_header(PlectrifyPluginPresetTests)
+    target_sources(PlectrifyPluginPresetTests PRIVATE
+        Source/app/PluginPresets.cpp
+        Tests/app/PluginPresetTests.cpp)
+    target_include_directories(PlectrifyPluginPresetTests PRIVATE Source/app)
+    target_compile_definitions(PlectrifyPluginPresetTests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    target_link_libraries(PlectrifyPluginPresetTests PRIVATE
+        juce::juce_audio_processors
+        PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    add_test(NAME Plectrify.PluginPresets COMMAND PlectrifyPluginPresetTests)
 
     # The looper's state machine and audio path: toggle cycle, record/playback
     # fidelity, overdub summing and the amortized undo snapshot — all against

@@ -1,3 +1,4 @@
+import { asPluginPreset } from './pluginPresets';
 import type {
   EngineBridge,
   ModuleInsertTarget,
@@ -21,6 +22,7 @@ import type {
   ModuleLevels,
   PedalCommand,
   PedalState,
+  PluginPreset,
   Patch,
   LaneMix,
   MappedParam,
@@ -224,6 +226,8 @@ interface NodeInfo {
   /** The slot is a placeholder for a plugin that failed to load. See
       `RackModule.missing`. */
   missing?: boolean;
+  /** See `RackModule.presetCount`. */
+  presetCount?: number;
   availableParams: ParamRef[];
   laneId?: string;
   // Plugin identity for the About dialog's diagnostics; absent while the
@@ -269,6 +273,8 @@ interface ModuleMeta {
   texture?: ModuleTexture;
   /** Show/hide the card's picture. See `RackModule.picture`. */
   picture?: ModulePicture;
+  /** See `RackModule.preset`. */
+  preset?: PluginPreset;
   /** Learned MIDI press trigger toggling the module's bypass. See `RackModule.midi`. */
   midi?: MidiTrigger;
   /** The TONE3000 tone loaded onto this module. See `RackModule.tone3000`. */
@@ -881,6 +887,18 @@ export class JuceEngine implements EngineBridge {
       );
       if (events.length === 0) return;
       for (const listener of this.midiEventListeners) listener(events);
+    });
+    b?.addEventListener('presetList', (data) => this.resolvePending(data));
+    b?.addEventListener('presetLoaded', (data) => {
+      const { moduleId } = (data ?? {}) as { moduleId?: unknown };
+      const preset = asPluginPreset(data);
+      if (typeof moduleId !== 'string' || !preset) return;
+      if (!this.rack.some((m) => m.id === moduleId)) return;
+      this.metaFor(moduleId).preset = preset;
+      // The knobs' new values must not be taken for a stale echo of a drag.
+      this.pendingParamEcho.delete(moduleId);
+      this.afterMetaChange(moduleId, false);
+      this.raiseToneDirty();
     });
     b?.addEventListener('pedalCommand', (data) => {
       const { kind, index } = (data ?? {}) as Partial<PedalCommand>;
@@ -1598,6 +1616,21 @@ export class JuceEngine implements EngineBridge {
     this.afterMetaChange(moduleId, false);
   }
 
+  async listPresets(moduleId: string): Promise<PluginPreset[]> {
+    const { presets } = await this.request('requestPresets', { moduleId });
+    // Kept in step with the engine's list: its place is what loads a preset.
+    return Array.isArray(presets) ? presets.map((p) => asPluginPreset(p) ?? { name: '?' }) : [];
+  }
+
+  loadPreset(moduleId: string, index: number): void {
+    backend()?.emitEvent('loadPreset', { moduleId, index });
+  }
+
+  stepPreset(moduleId: string, delta: 1 | -1): void {
+    const { name = '', group = '' } = this.meta.get(moduleId)?.preset ?? {};
+    backend()?.emitEvent('stepPreset', { moduleId, delta, name, group });
+  }
+
   loadPatch(moduleId: string, patchId: string): void {
     // A click lands on the row the pointer was previewing, so the preview is
     // the choice: drop the snapshot rather than leave something a later cancel
@@ -1633,6 +1666,8 @@ export class JuceEngine implements EngineBridge {
     // module is playing *now*, so loading an ordinary patch over a TONE3000 one
     // has to clear it. A stale credit is worse than none.
     m.tone3000 = patch.tone3000;
+    // Likewise: with the patch's sound in it, the plugin is on no preset.
+    m.preset = undefined;
     // Replaces the whole knob array, which also drops any MIDI bindings the
     // old knobs carried. Intentional: a patch carries the mapping and the
     // plugin's own tone, but controller wiring belongs to the rig.
@@ -3327,6 +3362,8 @@ export class JuceEngine implements EngineBridge {
         icon: meta.icon,
         texture: meta.texture,
         picture: meta.picture,
+        presetCount: n.presetCount,
+        preset: meta.preset,
         tone3000: meta.tone3000,
         bypassed: n.bypassed,
         acceptsMidi: n.acceptsMidi,
@@ -3818,6 +3855,7 @@ export class JuceEngine implements EngineBridge {
         icon: meta.icon,
         texture: meta.texture,
         picture: meta.picture,
+        preset: meta.preset,
         midi: meta.midi,
         tone3000: meta.tone3000,
         laneId: capturedNodes.find((n) => n.id === t.id)?.laneId,
@@ -3862,6 +3900,7 @@ export class JuceEngine implements EngineBridge {
         icon: asModuleIcon(m.icon),
         texture: asModuleTexture(m.texture),
         picture: asModulePicture(m.picture),
+        preset: asPluginPreset(m.preset),
         midi: sanitizeTrigger(m.midi),
         // Same gate as the triggers and appearance ids: a hand-edited rig must
         // not plant a half-built credit — or an image URL — in the live meta.
@@ -4145,6 +4184,7 @@ export class JuceEngine implements EngineBridge {
         icon: asModuleIcon(m.icon),
         texture: asModuleTexture(m.texture),
         picture: asModulePicture(m.picture),
+        preset: asPluginPreset(m.preset),
         midi: sanitizeTrigger(m.midi),
         tone3000: isTone3000Provenance(m.tone3000) ? m.tone3000 : undefined,
         knobs: m.knobs.map((k) => ({ ...k, knobId: uid('knob'), midi: sanitizeTrigger(k.midi) })),
@@ -4408,6 +4448,7 @@ export class JuceEngine implements EngineBridge {
           icon: meta.icon,
           texture: meta.texture,
           picture: meta.picture,
+          preset: meta.preset,
           midi: meta.midi,
           tone3000: meta.tone3000,
           laneId: node.laneId,

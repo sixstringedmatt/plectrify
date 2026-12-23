@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "PluginPresets.h"
 #include "AppPaths.h"
 #include "BackgroundImageStore.h"
 #include "CatalogueInstaller.h"
@@ -89,6 +90,13 @@ public:
     bool setBypassFromPedal (const juce::String& moduleId, bool bypassed);
     bool setParamFromPedal (const juce::String& moduleId, int paramIndex, float value);
     void setOutputGainFromPedal (float db);
+
+    // --- The plugins' own presets (PluginPresets.h) -------------------------
+    const std::vector<plectrify::presets::Preset>& presetsOf (const juce::String& moduleId) const;
+    /** Where the module's current preset is in that list, or -1. `name` and
+        `group` are what the page remembers, for a rig that came back from disk. */
+    int presetIndex (const juce::String& moduleId, juce::String name, juce::String group) const;
+    bool loadPreset (const juce::String& moduleId, int index);
 
     /** True while a Packages-panel install or uninstall runs. The standalone
         refuses to start an in-app update over one: the update ends by quitting
@@ -563,6 +571,17 @@ private:
         none yet — the one moment the editor is on screen because the user
         asked for it, so no plugin code runs that they did not start. */
     void openEditorFor (juce::AudioProcessorGraph::NodeID nodeID, bool captureIfUnpictured = true);
+
+    // --- The plugins' own presets --------------------------------------------
+    void findPresetFiles();
+    void handleRequestPresets (const juce::var&);
+    void handleLoadPreset (const juce::var&);
+    void handleStepPreset (const juce::var&);
+    plectrify::presets::Files presetFiles;
+    mutable std::map<juce::uint32, std::vector<plectrify::presets::Preset>> presetLists;   // by node
+    std::map<juce::String, std::pair<juce::String, juce::String>> loadedPresets;            // name, group
+    bool presetSearchRunning = false;
+    juce::uint32 lastPresetSearchMs = 0;
 
     // --- Drawer thumbnails (issue #26) --------------------------------------
     // Pictures of plugins for the module drawer, keyed by plugin name + format

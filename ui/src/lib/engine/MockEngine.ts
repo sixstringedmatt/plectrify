@@ -9,6 +9,7 @@
 } from './EngineBridge';
 import type {
   AppInfo,
+  PluginPreset,
   AppSettings,
   AudioDeviceChange,
   AudioDevicesState,
@@ -755,6 +756,13 @@ const MOCK_BUNDLE: CatalogueBundle = {
     Retry are exercised on every browser run rather than only in the wild. */
 const MOCK_CATALOGUE_FAILING_ID = 'zam-plugins';
 
+const MOCK_PRESETS: PluginPreset[] = [
+  { name: 'Init' },
+  { name: 'Warm Cassette' },
+  ...Array.from({ length: 24 }, (_, i) => ({ name: `Dusty Tape ${i + 1}`, group: 'Lo-Fi' })),
+  { name: 'A Very Long Preset Name That Cannot Fit', group: 'Rooms' },
+];
+
 const MOCK_PLUGINS: PluginInfo[] = [
   // `packageId` on the first two joins them to MOCK_CATALOGUE, so a patch
   // saved on either files under that package's drawer heading in `pnpm dev`;
@@ -937,6 +945,7 @@ function makeModule(pluginId: string): RackModule {
     pluginVersion: MOCK_PLUGIN_VERSIONS[plugin.name],
     pluginManufacturer: plugin.manufacturer,
     bypassed: false,
+    presetCount: MOCK_PRESETS.length,
     acceptsMidi: MOCK_MIDI_PLUGINS.has(plugin.name) || undefined,
     params: [],
     availableParams,
@@ -3141,6 +3150,27 @@ export class MockEngine implements EngineBridge {
   private emitScenes(): void {
     const state = this.sceneState();
     for (const l of this.sceneListeners) l(state);
+  }
+
+  listPresets(): Promise<PluginPreset[]> {
+    return Promise.resolve(MOCK_PRESETS);
+  }
+
+  loadPreset(moduleId: string, index: number): void {
+    const preset = MOCK_PRESETS[index];
+    if (!preset) return;
+    this.rack = this.rack.map((m) => (m.id === moduleId ? { ...m, preset } : m));
+    this.emit();
+  }
+
+  stepPreset(moduleId: string, delta: 1 | -1): void {
+    const current = this.rack.find((m) => m.id === moduleId)?.preset;
+    const from = MOCK_PRESETS.findIndex((p) => p.name === current?.name);
+    const count = MOCK_PRESETS.length;
+    this.loadPreset(
+      moduleId,
+      from < 0 ? (delta > 0 ? 0 : count - 1) : (from + delta + count) % count,
+    );
   }
 
   openEditor(id: string): void {

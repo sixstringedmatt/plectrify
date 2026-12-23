@@ -67,6 +67,12 @@ export interface MappedParam {
 /** A generic module in the rack, in signal-flow order. A module wraps one
     hosted plugin. It starts with no knobs — the user maps them from
     `availableParams`. */
+/** One of a plugin's own presets. `group` is the folder its file is in. */
+export interface PluginPreset {
+  name: string;
+  group?: string;
+}
+
 export interface RackModule {
   id: string;
   /** The hosted plugin's own name — with `format`, the module's stable
@@ -111,6 +117,12 @@ export interface RackModule {
       plugin's drawer picture). Unset means Show. Counts only while
       `AppSettings.rackPictures` is `perModule`. UI-only, saved like `color`. */
   picture?: ModulePicture;
+  /** How many presets the plugin offers of its own: the list it publishes to
+      hosts plus the .vstpreset files installed for it. Absent means none. */
+  presetCount?: number;
+  /** The preset last loaded from that list. Saved with the rig as a label; the
+      sound itself is in the plugin's state. */
+  preset?: PluginPreset;
   bypassed: boolean;
   /** True when the hosted plugin takes MIDI at all — the only modules that
       offer the "Receive MIDI" switch. Absent means it does not (or is
@@ -166,6 +178,9 @@ export interface PedalState {
   scenes: string[];
   scene: number;
   modules: Array<{ id: string; title: string; knobs: Array<{ index: number; label: string }> }>;
+  /** The preset each module is on. Apart from `modules`, whose every change
+      makes the pedal fetch its settings again. */
+  presets: Array<{ id: string; name: string; group: string }>;
 }
 
 /** A rig or scene picked on the pedal, by its place in `PedalState`'s lists. */

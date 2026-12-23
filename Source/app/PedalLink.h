@@ -34,10 +34,13 @@ namespace plectrify
       pval i id i idx f value s text
       bypassed i id i bypassed
       volume f 0..1 s text
+      presets i id i count i current s name     (no list: count 0)
+      presetnames i id i start s…
       done, pong
     pedal -> Plectrify
       sync, dump, ping, rackspace i, variation i, param i id i idx f value,
-      bypass i id i on, volume f, fullscreen
+      bypass i id i on, volume f, fullscreen, preset i id i index,
+      presetstep i id i delta
 
     Until the pedal has been heard from, a harmless greeting goes to its usual
     address every couple of seconds. Windows Firewall lets the answers to
@@ -84,6 +87,7 @@ private:
         bool bypassed = false;
         std::vector<Param> params;
         size_t next = 0;       // where the value scan resumes
+        int presetCount = 0, preset = -1;
     };
     struct Incoming { juce::MemoryBlock data; juce::String address; int port = 0; };
 
@@ -99,6 +103,8 @@ private:
     void sendState();
     void sendChanges();
     void sendVolume (bool force);
+    void sendPreset (int id, Module&, bool withNames);
+    int presetOf (const Module&) const;
     juce::String signature() const;
     juce::String rigName() const;
     juce::String titleOf (const juce::String& clientId, const juce::String& fallback) const;

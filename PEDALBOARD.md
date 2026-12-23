@@ -9,4 +9,6 @@ A personal fork of [Plectrify](https://github.com/60cycle/plectrify) (AGPL-3.0) 
   `{ "enabled": true, "port": 54344, "pedalAddress": "192.168.50.2", "pedalPort": 9000 }`
 - knobs and sliders that follow a finger for the whole drag
 - in Perform, tapping a pedal opens its plugin; the power button is on/off
+- the plugins' own presets (the list they publish, and `.vstpreset` files) on each
+  pedal's card and on the pi-Stomp
 - no automatic updates

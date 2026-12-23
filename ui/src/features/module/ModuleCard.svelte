@@ -20,7 +20,7 @@
     DotsThreeVerticalIcon,
     WarningIcon,
   } from 'phosphor-svelte';
-  import type { RackModule, RackPictures } from '../../lib/engine/types';
+  import type { PluginPreset, RackModule, RackPictures } from '../../lib/engine/types';
   import {
     pictureCopyFor,
     type PluginPicture,
@@ -53,6 +53,7 @@
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import menu from '../../lib/components/optionsMenu.module.css';
   import PatchBar from './PatchBar.svelte';
+  import PresetBar from './PresetBar.svelte';
   import Tone3000Logo from '../tone3000/Tone3000Logo.svelte';
   import { cellOf, knobSignature, normalizePositions, ROWS } from '../../lib/engine/knobLayout';
 
@@ -155,6 +156,10 @@
         from the template, which is when there is anything to put back. */
     onResetToTone3000Template?: () => void;
     onOpen: () => void;
+    /** The plugin's own presets — see PresetBar. Shown when it has any. */
+    onStepPreset: (delta: 1 | -1) => void;
+    onListPresets: () => Promise<PluginPreset[]>;
+    onLoadPreset: (index: number) => void;
     /** Scroll the module drawer to what this module is — its plugin, or the
         tone a TONE3000 module plays — and pulse it. */
     onShowInDrawer: () => void;
@@ -241,6 +246,9 @@
     onSetTone3000Template,
     onResetToTone3000Template,
     onOpen,
+    onStepPreset,
+    onListPresets,
+    onLoadPreset,
     onShowInDrawer,
     showInDrawerBlocked,
     pluginPicture,
@@ -1342,6 +1350,14 @@
             </div>
           </div>
         </div>
+      {/if}
+      {#if module.presetCount && !module.missing}
+        <PresetBar
+          current={module.preset}
+          onStep={onStepPreset}
+          onList={onListPresets}
+          onLoad={onLoadPreset}
+        />
       {/if}
     </div>
   </div>

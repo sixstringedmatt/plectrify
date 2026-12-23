@@ -130,6 +130,8 @@ PlectrifyEngine::PlectrifyEngine (plectrify::HostServices& hostServices)
     const auto caps = host.capabilities();
     rack.setToolAvailability ({ caps.looper, caps.metronome, caps.outputLimiter });
 
+    findPresetFiles();
+
     // Before the first scan (the bundled one below): the standalone loads the
     // plugins a scan finds in a worker process, a DAW-hosted instance in its
     // own — see PluginScanWorker.h.
@@ -447,6 +449,10 @@ juce::WebBrowserComponent::Options PlectrifyEngine::registerEventListeners (juce
         // needs a live instance, so it waits for the rig like setParam does.
         .withEventListener ("captureModuleState", [this] (juce::var v) { handleCaptureModuleState (v); })
         .withEventListener ("applyModuleState",  onRackEdit (&PlectrifyEngine::handleApplyModuleState))
+        // The plugins' own presets (PluginPresets.h).
+        .withEventListener ("requestPresets",   [this] (juce::var v) { handleRequestPresets (v); })
+        .withEventListener ("loadPreset",       onRackEdit (&PlectrifyEngine::handleLoadPreset))
+        .withEventListener ("stepPreset",       onRackEdit (&PlectrifyEngine::handleStepPreset))
         .withEventListener ("writeFile",        [this] (juce::var v) { handleWriteFile (v); })
         .withEventListener ("readFile",         [this] (juce::var v) { handleReadFile (v); })
         .withEventListener ("listFiles",        [this] (juce::var v) { handleListFiles (v); })
@@ -504,6 +510,8 @@ juce::var PlectrifyEngine::buildRackState() const
         if (auto* inst = rack.getPluginInstance (slot.nodeID))
         {
             mod->setProperty ("availableParams", availableParamsToVar (*inst));
+            if (const auto count = presetsOf (slot.clientId).size(); count > 0)
+                mod->setProperty ("presetCount", (int) count);
             // Identity for the About dialog's diagnostics: which build of which
             // plugin is in the chain. Not fileOrIdentifier — that is a path
             // under the user's home directory.
@@ -2467,6 +2475,146 @@ void PlectrifyEngine::handleApplyModuleState (const juce::var& payload)
 
     const juce::MemoryBlock block (decoded.getData(), decoded.getDataSize());
     rack.applyPluginState (payload["moduleId"].toString(), block);
+    loadedPresets.erase (payload["moduleId"].toString());   // no longer that preset
+}
+
+// ---------------------------------------------------------------------------
+// The plugins' own presets.
+// ---------------------------------------------------------------------------
+void PlectrifyEngine::findPresetFiles()
+{
+    if (presetSearchRunning)
+        return;
+    presetSearchRunning = true;
+    lastPresetSearchMs = juce::Time::getMillisecondCounter();
+    juce::WeakReference<PlectrifyEngine> safe (this);
+    juce::Thread::launch ([safe]
+    {
+        auto found = std::make_shared<plectrify::presets::Files> (
+            plectrify::presets::findFiles (plectrify::presets::folders()));
+        juce::MessageManager::callAsync ([safe, found]
+        {
+            if (safe == nullptr)
+                return;
+            safe->presetSearchRunning = false;
+            const auto same = [] (const auto& a, const auto& b)
+            {
+                return a.first == b.first
+                    && std::equal (a.second.begin(), a.second.end(), b.second.begin(), b.second.end(),
+                                   [] (const auto& x, const auto& y) { return x.file == y.file; });
+            };
+            if (std::equal (found->begin(), found->end(),
+                            safe->presetFiles.begin(), safe->presetFiles.end(), same))
+                return;
+            safe->presetFiles = std::move (*found);
+            safe->presetLists.clear();
+            safe->emit ("rackChanged", safe->buildRackState());
+        });
+    });
+}
+
+const std::vector<plectrify::presets::Preset>& PlectrifyEngine::presetsOf (const juce::String& moduleId) const
+{
+    static const std::vector<plectrify::presets::Preset> none;
+    const auto node = findNode (moduleId);
+    auto* inst = node ? rack.getPluginInstance (*node) : nullptr;
+    if (inst == nullptr)
+        return none;
+
+    // By node, not module: replacing a card's plugin keeps the module's id.
+    if (const auto known = presetLists.find (node->uid); known != presetLists.end())
+        return known->second;
+    auto list = plectrify::presets::programsOf (*inst);
+    if (const auto files = presetFiles.find (inst->getPluginDescription().uniqueId); files != presetFiles.end())
+        list.insert (list.end(), files->second.begin(), files->second.end());
+    return presetLists[node->uid] = std::move (list);
+}
+
+int PlectrifyEngine::presetIndex (const juce::String& moduleId, juce::String name, juce::String group) const
+{
+    // What was loaded last wins over what the page says: two quick presses of
+    // "next" must move two places, not land twice on the same one.
+    if (const auto loaded = loadedPresets.find (moduleId); loaded != loadedPresets.end())
+        std::tie (name, group) = loaded->second;
+    const auto& list = presetsOf (moduleId);
+    const auto it = std::find_if (list.begin(), list.end(),
+                                  [&] (const auto& p) { return p.name == name && p.group == group; });
+    return it == list.end() ? -1 : (int) std::distance (list.begin(), it);
+}
+
+bool PlectrifyEngine::loadPreset (const juce::String& moduleId, int index)
+{
+    if (! wakeForRackEdit() || rigLoadInFlight)
+        return false;
+    const auto& list = presetsOf (moduleId);
+    const auto node = findNode (moduleId);
+    if (! node || ! juce::isPositiveAndBelow (index, (int) list.size()))
+        return false;
+    const auto preset = list[(size_t) index];
+
+    if (preset.program >= 0)
+    {
+        if (auto* inst = rack.getPluginInstance (*node))
+            inst->setCurrentProgram (preset.program);
+    }
+    else
+    {
+        juce::MemoryBlock file;
+        if (! preset.file.loadFileAsData (file))
+            return false;
+        const auto state = plectrify::presets::stateFrom (file);
+        if (state.isEmpty() || ! rack.applyPluginState (moduleId, state))
+        {
+            juce::Logger::writeToLog ("Could not read the preset " + preset.file.getFullPathName());
+            return false;
+        }
+    }
+
+    loadedPresets[moduleId] = { preset.name, preset.group };
+    markHostStateDirty();
+    auto* loaded = new juce::DynamicObject();
+    loaded->setProperty ("moduleId", moduleId);
+    loaded->setProperty ("name", preset.name);
+    loaded->setProperty ("group", preset.group);
+    emit ("presetLoaded", juce::var (loaded));
+    return true;
+}
+
+void PlectrifyEngine::handleRequestPresets (const juce::var& payload)
+{
+    // Asked for by the list opening: a preset saved since is worth a look, for
+    // the next opening, though not a disk search on every tap.
+    if (juce::Time::getMillisecondCounter() - lastPresetSearchMs > 15000)
+        findPresetFiles();
+
+    juce::Array<juce::var> list;
+    for (const auto& preset : presetsOf (payload["moduleId"].toString()))
+    {
+        auto* item = new juce::DynamicObject();
+        item->setProperty ("name", preset.name);
+        item->setProperty ("group", preset.group);
+        list.add (juce::var (item));
+    }
+    auto* result = new juce::DynamicObject();
+    result->setProperty ("requestId", payload["requestId"]);
+    result->setProperty ("presets", list);
+    emit ("presetList", juce::var (result));
+}
+
+void PlectrifyEngine::handleLoadPreset (const juce::var& payload)
+{
+    loadPreset (payload["moduleId"].toString(), payload["index"].isInt() ? (int) payload["index"] : -1);
+}
+
+void PlectrifyEngine::handleStepPreset (const juce::var& payload)
+{
+    const auto moduleId = payload["moduleId"].toString();
+    const auto count = (int) presetsOf (moduleId).size();
+    if (count == 0)
+        return;
+    const auto delta = (int) payload["delta"] < 0 ? -1 : 1;
+    const auto from = presetIndex (moduleId, payload["name"].toString(), payload["group"].toString());
+    loadPreset (moduleId, from < 0 ? (delta > 0 ? 0 : count - 1) : (from + delta + count) % count);
 }
 
 void PlectrifyEngine::tearDownRack()
@@ -2483,6 +2631,7 @@ void PlectrifyEngine::tearDownRack()
         // its own thread.
         if (auto* instance = rack.getPluginInstance (slot.nodeID))
             instance->removeListener (this);
+        presetLists.erase (slot.nodeID.uid);
         ids.push_back (slot.nodeID);
     }
     for (auto id : ids)

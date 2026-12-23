@@ -534,6 +534,9 @@
           .toSorted((a, b) => (a.pos ?? 0) - (b.pos ?? 0))
           .map((p) => ({ index: p.paramIndex, label: p.label })),
       })),
+      presets: rack.flatMap((m) =>
+        m.preset ? [{ id: m.id, name: m.preset.name, group: m.preset.group ?? '' }] : [],
+      ),
     } satisfies PedalState),
   );
   // Effect: pushes to the engine, outside this tree.
@@ -1928,6 +1931,9 @@
                   ? () => engine.resetKnobsToToneTemplate(m.id)
                   : undefined}
                 onOpen={() => engine.openEditor(m.id)}
+                onStepPreset={(delta) => engine.stepPreset(m.id, delta)}
+                onListPresets={() => engine.listPresets(m.id)}
+                onLoadPreset={(index) => engine.loadPreset(m.id, index)}
                 onShowInDrawer={() => showModuleInDrawer(m)}
                 showInDrawerBlocked={blockedReason(drawerTarget(m))}
                 pluginPicture={pluginPictureFor(pluginThumbnails, m)}

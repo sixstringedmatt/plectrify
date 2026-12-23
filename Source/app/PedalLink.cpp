@@ -12,6 +12,7 @@ namespace
     constexpr size_t packetBytes = 1200;          // under one Ethernet frame
     constexpr int packetsPerTick = 4;             // the pedal is a small computer
     constexpr int maxParams = 400, maxChangesPerTick = 40;
+    constexpr int maxPresets = 1000, presetsPerMessage = 20;
     // The OUT slider's own range (GainMeter.svelte).
     constexpr float minVolumeDb = -24.0f, maxVolumeDb = 24.0f;
 
@@ -210,6 +211,25 @@ void PedalLink::handle (const pedalosc::Message& message)
             if (! engine.setBypassFromPedal (m->clientId, message.intArg (1) == 0))
                 queue ("bypassed", { message.intArg (0), m->bypassed ? 1 : 0 });
     }
+    else if ((what == "preset" || what == "presetstep") && message.args.size() >= 2)
+    {
+        if (const auto* m = moduleAt())
+        {
+            auto index = message.intArg (1);
+            if (what == "presetstep")
+            {
+                const auto count = (int) engine.presetsOf (m->clientId).size();
+                if (count == 0)
+                    return;
+                const auto from = presetOf (*m);
+                const auto delta = index < 0 ? -1 : 1;
+                index = from < 0 ? (delta > 0 ? 0 : count - 1) : (from + delta + count) % count;
+            }
+            // Refused (parked, or a file that will not read): restate the truth.
+            if (! engine.loadPreset (m->clientId, index))
+                sendPreset (message.intArg (0), modules[(size_t) message.intArg (0)], false);
+        }
+    }
     else if (what == "param" && message.args.size() >= 3)
     {
         if (const auto* m = moduleAt())
@@ -314,6 +334,37 @@ void PedalLink::sendVolume (bool force)
     queue ("volume", { (double) level, (db > 0.05f ? "+" : "") + juce::String (db, 1) + " dB" });
 }
 
+int PedalLink::presetOf (const Module& m) const
+{
+    juce::String name, group;
+    if (auto* list = page["presets"].getArray())
+        for (const auto& p : *list)
+            if (p["id"].toString() == m.clientId)
+            {
+                name = p["name"].toString();
+                group = p["group"].toString();
+            }
+    return engine.presetIndex (m.clientId, name, group);
+}
+
+void PedalLink::sendPreset (int id, Module& m, bool withNames)
+{
+    const auto& list = engine.presetsOf (m.clientId);
+    m.presetCount = (int) list.size();
+    m.preset = presetOf (m);
+    queue ("presets", { id, juce::jmin (maxPresets, m.presetCount), m.preset,
+                        m.preset >= 0 ? shorten (list[(size_t) m.preset].name) : juce::String() });
+    if (! withNames)
+        return;
+    for (int start = 0; start < juce::jmin (maxPresets, m.presetCount); start += presetsPerMessage)
+    {
+        std::vector<juce::var> names { id, start };
+        for (int i = start; i < juce::jmin (maxPresets, m.presetCount, start + presetsPerMessage); ++i)
+            names.emplace_back (shorten (list[(size_t) i].name));
+        queue ("presetnames", std::move (names));
+    }
+}
+
 void PedalLink::sendAll()
 {
     needsSendAll = false;
@@ -398,6 +449,8 @@ void PedalLink::sendAll()
             if (worthListing (*plugin, *params[index]) && labels[id].count (index) == 0)
                 add (index);
     }
+    for (size_t id = 0; id < modules.size(); ++id)
+        sendPreset ((int) id, modules[id], true);
     queue ("done");
 }
 
@@ -417,6 +470,12 @@ void PedalLink::sendChanges()
                 m.bypassed = slot.bypassed;
                 queue ("bypassed", { (int) id, m.bypassed ? 1 : 0 });
             }
+
+            // The files are found a moment after launch, or were just added.
+            if ((int) engine.presetsOf (m.clientId).size() != m.presetCount)
+                sendPreset ((int) id, m, true);
+            else if (m.presetCount > 0 && presetOf (m) != m.preset)
+                sendPreset ((int) id, m, false);
 
             auto* plugin = rack.getPluginInstance (slot.nodeID);
             if (plugin == nullptr || m.params.empty())

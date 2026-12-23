@@ -11,6 +11,7 @@ import type {
   ModuleLevels,
   PedalCommand,
   PedalState,
+  PluginPreset,
   Patch,
   LaneMix,
   PluginInfo,
@@ -236,6 +237,13 @@ export interface EngineBridge {
       only. Also *commits* a preview of that module (see `previewPatch`): the
       patch the pointer was resting on is the patch being chosen. */
   loadPatch(moduleId: string, patchId: string): void;
+
+  /** The plugin's own presets, in the order they are shown and stepped. */
+  listPresets(moduleId: string): Promise<PluginPreset[]>;
+  /** Load one by its place in that list. `RackModule.preset` follows. */
+  loadPreset(moduleId: string, index: number): void;
+  /** Load the one after or before, wrapping round. */
+  stepPreset(moduleId: string, delta: 1 | -1): void;
   /** Show a patch on a live module without committing to it: its knob mapping,
       card look and provenance go on, so the module renders as the patch would
       make it — but the plugin's own tone is **not** applied, so nothing about
