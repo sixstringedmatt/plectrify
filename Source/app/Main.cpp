@@ -154,7 +154,11 @@ public:
             auto* content = new MainComponent();
             content->reportResetLeftovers (resetLeftBehind);
             content->isWindowFullscreen = [this] { return fullscreen; };
-            content->onSetFullscreen = [this] (bool on) { setFullscreen (on); };
+            content->onSetFullscreen = [this] (bool on)
+            {
+                setFullscreen (on);
+                savePlacement();   // now, not at exit: a pedalboard gets its power pulled
+            };
             content->onWindowThemeChanged = [this] (const WindowLookAndFeel::Theme& theme) { setChromeTheme (theme); };
             setContentOwned (content, true);
 
@@ -292,7 +296,9 @@ public:
             // From here on, moves and resizes are the user's.
             placementReady = true;
 
-            if ((bool) stored["fullscreen"])
+            // `--fullscreen` on a shortcut asks for it whatever was saved.
+            if ((bool) stored["fullscreen"]
+                || juce::JUCEApplication::getCommandLineParameterArray().contains ("--fullscreen"))
             {
                 // Once the window is really up: the display it is on, and on
                 // Linux the window manager's idea of it, are not settled yet.
