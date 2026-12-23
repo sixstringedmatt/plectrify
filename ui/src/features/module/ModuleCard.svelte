@@ -562,13 +562,14 @@
     return `grid-column:${col + 1};grid-row:${row + 1}`;
   }
 
-  /** Perform mode's title-bar footswitch: a click on the bar turns the module
-      on or off, unless it landed on a control the bar carries (the power
-      switch itself, which already toggles). */
-  function headerToggle(e: MouseEvent) {
-    if (bypassPending) return;
-    if ((e.target as Element).closest('label, button, a, input')) return;
-    onBypass(!module.bypassed);
+  /** Perform mode: a tap anywhere on the pedal that is not a control of its own
+      opens the plugin's window. Knob cells are left out whole, label included,
+      so a near miss on a knob does nothing. On/off is the power switch. */
+  const tapOpens = $derived(!editing && !module.missing);
+  function openFromTap(e: MouseEvent) {
+    if (!tapOpens) return;
+    if ((e.target as Element).closest('label, button, a, input, select, .control-cell')) return;
+    onOpen();
   }
 
   function commitName(value: string) {
@@ -792,21 +793,14 @@
         bind:clientWidth={coverWidth}
       >
         {#if hasCover && !editing}
-          <!-- Perform mode (#112): the cover is the module's footswitch. It is
-             the biggest target on the card and the one a player hits without
-             looking, so it does the one thing a card does on stage — turn the
-             module on or off, exactly as the power switch in the header does.
-             Nothing that opens a window: an editor or a browser tab over the
-             rack mid-song is a stage accident. Hovering it lights the power
-             switch the way hovering the switch itself does, so what a click
-             will do is on screen before it happens. -->
+          <!-- Perform mode: tapping the picture opens the plugin's window. On
+             and off are the power switch in the header, which stays in view. -->
           <button
             type="button"
-            class="cover-art cover-power"
-            onclick={() => onBypass(!module.bypassed)}
-            disabled={bypassPending}
-            aria-pressed={!module.bypassed}
-            aria-label={module.bypassed ? 'Turn on' : 'Turn off'}
+            class="cover-art cover-open"
+            onclick={onOpen}
+            disabled={!tapOpens}
+            aria-label="Open {module.name}"
           >
             {#if artwork}
               {@render artworkImage()}
@@ -876,23 +870,21 @@
            bar. Never draggable while renaming: selecting text in the input
            is the same gesture as a drag.
 
-           In perform mode it is the footswitch too, like the cover under it:
-           a click anywhere on the bar that is not a control of its own turns
-           the module on or off, and hovering it lights the power switch. The
-           keyboard's way to the same action is that switch, which is why the
-           bar itself takes no focus. -->
+           In perform mode a tap on it opens the plugin's window, like the cover
+           under it. The bar itself takes no focus: the cover is the keyboard's
+           way in. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <div
           class={[
             'module-header relative flex items-center justify-between gap-2 px-3 py-1.5',
             {
-              'module-header-power': !editing && !bypassPending,
+              'module-header-open': tapOpens,
               'module-header-grab': editing && !renamingName,
               'module-header-renaming': editing && renamingName,
             },
           ]}
           draggable={editing && !renamingName}
-          onclick={editing ? undefined : headerToggle}
+          onclick={openFromTap}
           ondragstart={editing ? startModuleDrag : undefined}
           ondragend={editing ? endModuleDrag : undefined}
           role="group"
@@ -1074,11 +1066,14 @@
            selector and the knob grid. A card with none of them is its cover
            alone (#102), or its header alone without a picture. -->
       {#if controlsShown}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
           class={[
             'module-body flex flex-1 items-start gap-3 px-3 py-3',
             hasCover && 'px-3.5 pt-3 pb-2.5',
+            tapOpens && 'cursor-pointer',
           ]}
+          onclick={openFromTap}
         >
           <!-- `min-w-52` when there is a capture selector: the row below takes
                the knob grid's width, and a grid of one column (one --ctl-cell) left the
@@ -1184,7 +1179,7 @@
                 {@const p = cellParam.get(knobId)!}
                 <div
                   class={[
-                    'group relative flex flex-col items-center gap-2 hover:z-50',
+                    'control-cell group relative flex cursor-default flex-col items-center gap-2 hover:z-50',
                     {
                       'knob-dragging': draggingKnobId === p.knobId,
                       'knob-reorderable': editingKnobs,
@@ -2111,31 +2106,27 @@
   button.cover-art:disabled {
     cursor: progress;
   }
-  /* The perform-mode cover is the power switch's twin (#112): under the
-     pointer it gets the switch's accent ring, and the switch itself lights
-     exactly as when it is hovered directly (see the bypass rules below). */
-  button.cover-power {
+  /* Perform mode: the picture and the title bar open the plugin's window. */
+  button.cover-open {
     transition:
       opacity 0.3s ease,
       filter 0.3s ease,
       box-shadow 150ms ease;
   }
-  button.cover-power:enabled:hover,
-  button.cover-power:focus-visible {
+  button.cover-open:enabled:hover,
+  button.cover-open:focus-visible {
     box-shadow: inset 0 0 0 2px var(--color-accent);
     outline: none;
   }
-  /* The perform-mode title bar is the same switch: over a cover it rings the
-     cover as hovering the cover does. A card without one is all title bar, so
-     its own border takes the accent instead: a ring inside the bar sat a hair
-     inside that border and drew a second, squarer outline. */
-  .module-header-power {
+  /* The title bar rings the cover as hovering the cover does. A card without
+     one is all title bar, so its own border takes the accent instead. */
+  .module-header-open {
     cursor: pointer;
   }
-  .module-panel:has(.module-header-power:hover) button.cover-power:enabled {
+  .module-panel:has(.module-header-open:hover) button.cover-open:enabled {
     box-shadow: inset 0 0 0 2px var(--color-accent);
   }
-  .module-panel:has(.module-top:not(.module-cover) .module-header-power:hover) {
+  .module-panel:has(.module-top:not(.module-cover) .module-header-open:hover) {
     border-color: var(--color-accent);
   }
   button.cover-art:hover img {
@@ -2891,6 +2882,7 @@
     transition-timing-function: ease, linear;
     transition-delay: 0s, 260ms;
   }
+  .module-panel:not(.module-editing) .bypass-wrap,
   .module-panel:hover .bypass-wrap,
   .module-panel:has(:focus-visible) .bypass-wrap {
     opacity: 1;
@@ -2938,6 +2930,20 @@
      of the text being typed and the field's check button (issue #107). Back in
      the row for the edit, the header widens by the switch's width — the card
      already widens for the field's minimum, and the FLIP tween carries both. */
+  /* Perform mode: the switch is always in view, in the row beside the title, and
+     sized for a finger. The padding on the label is touch area, not looks. */
+  .module-panel:not(.module-editing) .header-actions {
+    position: static;
+    transform: none;
+  }
+  .module-panel:not(.module-editing) .bypass-wrap {
+    padding: 6px;
+    margin: -6px;
+  }
+  .module-panel:not(.module-editing) .bypass-wrap input[type='checkbox'] {
+    width: 32px;
+    height: 32px;
+  }
   .module-panel:not(.module-expanded) .module-header-renaming .header-actions {
     position: static;
     transform: none;
@@ -2953,6 +2959,7 @@
 
      The power switch still says on/off by contrast, in its icon (see
      `.bypass-icon`) rather than in its ring. */
+  .module-panel:not(.module-editing) .bypass-wrap input[type='checkbox'],
   .module-panel:hover .bypass-wrap input[type='checkbox'],
   .module-panel:has(:focus-visible) .bypass-wrap input[type='checkbox'] {
     background-color: color-mix(in srgb, var(--color-ink) 8%, var(--color-panel-solid));
@@ -2963,9 +2970,6 @@
      focus. Prefixed with the module hover/focus so it out-specifies the
      revealed backing rule above. */
   .module-panel:hover .bypass-wrap:hover input[type='checkbox'],
-  .module-panel:has(.cover-power:enabled:hover) .bypass-wrap input[type='checkbox'],
-  .module-panel:has(.module-header-power:hover) .bypass-wrap input[type='checkbox'],
-  .module-panel:has(.cover-power:focus-visible) .bypass-wrap input[type='checkbox'],
   .module-panel:has(:focus-visible) .bypass-wrap input[type='checkbox']:focus-visible {
     background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-panel-solid));
     border-color: var(--color-accent);
@@ -2975,9 +2979,6 @@
      hover adds; painting the icon the accent in both states left the one
      control that answers "is it on?" looking the same either way. */
   .module-panel:hover .bypass-wrap:hover .bypass-icon,
-  .module-panel:has(.cover-power:enabled:hover) .bypass-icon,
-  .module-panel:has(.module-header-power:hover) .bypass-icon,
-  .module-panel:has(.cover-power:focus-visible) .bypass-icon,
   .module-panel:has(:focus-visible)
     .bypass-wrap
     input[type='checkbox']:focus-visible
@@ -2985,9 +2986,6 @@
     color: color-mix(in srgb, var(--color-ink) 55%, transparent);
   }
   .module-panel:hover .bypass-wrap:hover input[type='checkbox']:checked + .bypass-icon,
-  .module-panel:has(.cover-power:enabled:hover) input[type='checkbox']:checked + .bypass-icon,
-  .module-panel:has(.module-header-power:hover) input[type='checkbox']:checked + .bypass-icon,
-  .module-panel:has(.cover-power:focus-visible) input[type='checkbox']:checked + .bypass-icon,
   .module-panel:has(:focus-visible)
     .bypass-wrap
     input[type='checkbox']:checked:focus-visible
@@ -3091,7 +3089,9 @@
      scrim and not the panel. The tint stays on the card's border and on the
      controls band.
 
-     At rest a card with a cover shows its picture and nothing over it: the
+     In perform mode all of it stays in view: a touch screen has no hover to
+     bring the power switch back. In edit mode, at rest, a card with a cover
+     shows its picture and nothing over it: the
      name, the T3K mark and the power switch appear, with their scrim, while
      the card is hovered or holds focus (a rename, a keyboard user), while one
      of its menus is open, while it is being dragged — and always on a missing
@@ -3114,7 +3114,14 @@
       opacity 0.2s ease,
       visibility 0s linear 0.2s;
   }
-  .module-panel:is(:hover, :focus-within, .module-menu-open, .module-drag-source, .module-missing)
+  .module-panel:is(
+      :not(.module-editing),
+      :hover,
+      :focus-within,
+      .module-menu-open,
+      .module-drag-source,
+      .module-missing
+    )
     .module-cover
     > .module-header.module-header {
     opacity: 1;
@@ -3123,7 +3130,14 @@
       opacity 0.2s ease,
       visibility 0s;
   }
-  .module-panel:is(:hover, :focus-within, .module-menu-open, .module-drag-source, .module-missing)
+  .module-panel:is(
+      :not(.module-editing),
+      :hover,
+      :focus-within,
+      .module-menu-open,
+      .module-drag-source,
+      .module-missing
+    )
     .module-cover::before {
     opacity: 1;
   }

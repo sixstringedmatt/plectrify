@@ -3657,6 +3657,19 @@ void PlectrifyEngine::openEditorFor (juce::AudioProcessorGraph::NodeID nodeID, b
         const bool capture = captureIfUnpictured && window->hostsPluginsOwnEditor();
         editorWindows[nodeID.uid] = std::move (window);
 
+        // The tap that opened this window can finish on the board afterwards and
+        // raise it, burying an editor that a fullscreen rig has no other way
+        // back to. So it comes forward once more when the tap has settled.
+        if (host.isFullscreen())
+            for (const int delayMs : { 150, 600 })
+                juce::Timer::callAfterDelay (delayMs, [safeOwner, nodeID]
+                {
+                    if (safeOwner == nullptr)
+                        return;
+                    if (auto it = safeOwner->editorWindows.find (nodeID.uid); it != safeOwner->editorWindows.end())
+                        it->second->toFront (true);
+                });
+
         if (capture)
             if (auto who = pluginIdentityOf (nodeID); who && ! thumbnails.has (who->name, who->format))
                 scheduleThumbnailCapture (nodeID.uid, 1500);

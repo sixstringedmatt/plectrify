@@ -7,4 +7,5 @@ A personal fork of [Plectrify](https://github.com/60cycle/plectrify) (AGPL-3.0) 
   To change it, put a `pedal.json` in Plectrify's data folder:
   `{ "enabled": true, "port": 54344, "pedalAddress": "192.168.50.2", "pedalPort": 9000 }`
 - knobs and sliders that follow a finger for the whole drag
+- in Perform, tapping a pedal opens its plugin; the power button is on/off
 - no automatic updates

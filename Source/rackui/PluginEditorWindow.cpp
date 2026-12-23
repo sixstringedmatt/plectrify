@@ -25,6 +25,21 @@ PluginEditorWindow::PluginEditorWindow (juce::AudioPluginInstance& plugin,
     setResizable (editor->isResizable(), false);
     centreWithSize (getWidth(), getHeight());
     setVisible (true);
+
+    // An editor taller or wider than the screen would centre its title bar off
+    // the top, or its close button off the side. On a touch screen with no
+    // keyboard that is a window nobody can close, so the top-right corner wins.
+    if (auto* peer = getPeer())
+        if (auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
+        {
+            const auto area = peer->getFrameSize().subtractedFrom (display->userArea);
+            auto bounds = getBounds();
+            if (bounds.getRight() > area.getRight())
+                bounds.setX (area.getRight() - bounds.getWidth());
+            bounds.setY (juce::jmax (area.getY(), bounds.getY()));
+            if (bounds != getBounds())
+                setBounds (bounds);
+        }
 }
 
 PluginEditorWindow::~PluginEditorWindow()
